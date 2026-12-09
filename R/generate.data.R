@@ -52,15 +52,15 @@ generate.data <- function(n, p, signal = 1,
   Sigma <- autocorrelation^abs(outer(1:p, 1:p, '-'))
   X_tilde <- rmvnorm(n, mean = rep(0, p), sigma = Sigma)
   X <- X_tilde
-  X[, 1] <- pnorm(X_tilde[, 1]) # transform only the first column via standard normal CDF
+  X[, 1] <- stats::pnorm(X_tilde[, 1]) # transform only the first column via standard normal CDF
 
   # Define error distribution
   if (errordist == 'normal') {
-    epsilon <- rnorm(n)
-    error_tau_quant <- qnorm(tau)
+    epsilon <- stats::rnorm(n)
+    error_tau_quant <- stats::qnorm(tau)
   } else if (errordist == 'skewt') {
-    epsilon <- rskt(n, df = df, gamma = gamma)
-    error_tau_quant <- qskt(tau, df = df, gamma = gamma)
+    epsilon <- skewt::rskt(n, df = df, gamma = gamma)
+    error_tau_quant <- skewt::qskt(tau, df = df, gamma = gamma)
   }
 
   Y <- rowSums(X[, indx]) * signal + 0.7 * X[, 1] * epsilon
