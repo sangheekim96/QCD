@@ -1,175 +1,152 @@
-#' solve penalized quantile regression by pathwise coordinate descent for a grid of lambda's with user chosen penalty
+#' Solve penalized quantile regression along a regularization path via QCD
 #'
-#' @param x \code{n x p} design matrix X.
-#' @param y \code{n x 1} vector of response variables Y.
-#' @param tau Quantile value between 0 and 1.
-#' @param funname User chosen "LASSO", "SCAD", and "MCP" as the penalty.
-#' @param a Threshold parameter that adjusts constant penalty part for SCAD and MCP. (a > 2 for SCAD, a > 1 for MCP)
-#' @param lambda Vector of lambda gird.
-#' @param nudge Whether nudge will be added when changing lambda. (default is nudge = FALSE) Recommended to set.seed() before the function if nudge is used.
-#' @param nudgesd User chosen standard deviation of the random nudge. (default is 0.01)
-#' @param standardize Whether X will be scaled.
-#' @param thresh Threshold of checking whether the coefficients converged.
-#' @param maxit Maximum iteration for convergence.
+#' Computes the regularization path for \eqn{\ell_1}-, SCAD-, or MCP-penalized
+#' quantile regression over a decreasing grid of \code{lambda} values using
+#' pathwise coordinate descent with optional random perturbation (nudge).
 #'
-#' @return \item{beta}{A \code{p x length(lambda)} matrix of coefficients, stored in
-#' sparse matrix format.}
-#' @return \item{dim}{Dimension of coefficient matrix.}
-#' @return \item{lambda}{The actual sequence of lambda values used.}
-#' @return \item{nobs}{Number of observations.}
-#' @return \item{df}{The number of nonzero coefficients for each value of lambda.}
+#' @param x An \code{n x p} numeric design matrix.
+#' @param y A numeric response vector of length \code{n}.
+#' @param tau Quantile level in \code{(0, 1)}.
+#' @param funname Penalty type: one of \code{"LASSO"}, \code{"SCAD"}, or \code{"MCP"}.
+#' @param a Concavity parameter for SCAD (\code{a > 2}) or MCP (\code{a > 1});
+#'   ignored for \code{"LASSO"} (default \code{2.2}).
+#' @param lambda Optional numeric vector of non-negative regularization parameters.
+#'   Sorted in decreasing order internally. If \code{NULL}, a log-spaced grid of
+#'   length \code{nlambda} is generated automatically.
+#' @param nlambda Number of \code{lambda} values to generate when \code{lambda = NULL}
+#'   (default \code{30}).
+#' @param lambda.min.ratio Ratio of smallest to largest \code{lambda} when
+#'   \code{lambda = NULL} (default \code{1e-2} if \code{n < p}, \code{1e-4} otherwise).
+#' @param nudge Logical; if \code{TRUE}, adds Gaussian perturbation to the warm start
+#'   between consecutive \code{lambda} values (default \code{FALSE}). Call
+#'   \code{set.seed()} beforehand for reproducibility.
+#' @param nudgesd Standard deviation of the Gaussian nudge when \code{nudge = TRUE}
+#'   (default \code{0.01}).
+#' @param standardize Logical; if \code{TRUE}, scales columns of \code{x} to have
+#'   unit root-mean-square norm (default \code{FALSE}).
+#' @param thresh Convergence tolerance for coordinate descent (default \code{1e-6}).
+#' @param maxit Maximum number of coordinate descent iterations per \code{lambda}
+#'   (default \code{100000}).
+#' @param verbose Logical; if \code{TRUE}, prints \code{log2(lambda)} at each step
+#'   (default \code{FALSE}).
+#'
+#' @return An object of class \code{"qcdpath"} containing:
+#' \item{beta}{A \code{p x length(lambda)} numeric matrix of estimated coefficients.}
+#' \item{df}{Integer vector of nonzero coefficient counts for each \code{lambda}.}
+#' \item{dim}{Dimensions of the coefficient matrix \code{beta}.}
+#' \item{lambda}{The decreasing sequence of \code{lambda} values used.}
+#' \item{nobs}{Number of observations \code{n}.}
+#'
+#' @importFrom stats rnorm
 #' @export
 #'
 #' @examples
-#' ## Create sample data set
+#' set.seed(1)
 #' n <- 30; p <- 30
-#' x <- array(rnorm(n*p), c(n,p))
-#' for (j in 1:p){x[,j] = x[,j]/(norm(as.matrix(x[,j]), type="f")/sqrt(n))}
-#' e <- rnorm(n)
-#' b <- c(1, -1, rep(0, p-2))
-#' y <- x %*% b + e
+#' x <- matrix(rnorm(n * p), nrow = n, ncol = p)
+#' x <- sweep(x, 2, sqrt(colMeans(x^2)), "/")
+#' b <- c(1, -1, rep(0, p - 2))
+#' y <- as.vector(x %*% b + rnorm(n))
 #'
-#' ## Create lambda grid
-#' upper <- 2; lower <- -5
-#' lambda <-  2^seq(upper, lower, by = -0.2)
+#' lambda <- 2^seq(2, -6, by = -0.2)
 #'
-#' ## Use QCD algorithm to solve penalized quantile regression with given lambda grid
-#' qr.lasso.warm = qcd.path(x = x, y = y, tau = 0.5,
-#' funname = "LASSO", lambda = lambda,
-#' nudge = FALSE, thresh = 1e-06, maxit = 10000)
+#' fit_warm <- qcd.path(x = x, y = y, tau = 0.5, funname = "LASSO",
+#'                      lambda = lambda, nudge = FALSE, thresh = 1e-6, maxit = 10000)
 #'
 #' set.seed(1)
-#' qr.lasso.warm.nudge = qcd.path(x = x, y = y, tau = 0.5,
-#' funname = "LASSO", lambda = lambda,
-#' nudge = TRUE, nudgesd = 0.2, thresh = 1e-06, maxit = 10000)
-#'
-#'
+#' fit_nudge <- qcd.path(x = x, y = y, tau = 0.5, funname = "LASSO",
+#'                       lambda = lambda, nudge = TRUE, nudgesd = 0.01,
+#'                       thresh = 1e-6, maxit = 10000)
 qcd.path <- function(x, y, tau,
                      funname = c("LASSO", "SCAD", "MCP"),
                      a = 2.2,
                      lambda = NULL,
+                     nlambda = 30L,
+                     lambda.min.ratio = ifelse(nobs < nvars, 1e-2, 1e-4),
                      nudge = FALSE,
                      nudgesd = 0.01,
                      standardize = FALSE,
                      thresh = 1e-6,
-                     maxit = 100000) {
+                     maxit = 100000L,
+                     verbose = FALSE) {
 
-  # store dimension
+  funname <- match.arg(funname)
+
+  if (!is.matrix(x)) x <- as.matrix(x)
+  if (!is.double(x)) storage.mode(x) <- "double"
+  y <- as.double(y)
+
   np <- dim(x)
-  if(is.null(np) || (np[2] <= 1)) {
-    stop("x should be a matrix with 2 or more columns")
+  if (is.null(np) || np[2L] <= 1L) {
+    stop("'x' must be a matrix with 2 or more columns.")
   }
 
-  nobs <- as.integer(np[1])
-  nvars <- as.integer(np[2])
+  nobs  <- as.integer(np[1L])
+  nvars <- as.integer(np[2L])
 
-  # get feature variable names
   vnames <- colnames(x)
-  if(is.null(vnames)) {
-    vnames <- paste("V",seq(nvars),sep="")
+  if (is.null(vnames)) {
+    vnames <- paste0("V", seq_len(nvars))
   }
 
+  if (funname %in% c("SCAD", "MCP") && is.null(a)) {
+    stop("'a' must be provided for SCAD and MCP penalties.")
+  }
 
-  # standardize x if necessary
   if (standardize) {
-    for (j in 1:nvars){
-      x[,j] <- x[,j] / sqrt(mean(Mod(x[,j])^2))
-    }
+    col_norms <- sqrt(colMeans(x^2))
+    x <- sweep(x, 2L, col_norms, "/")
   }
 
-  # check lambda values error
-  user_lambda <- FALSE   # did user provide their own lambda values?
-
+  # Construct or validate lambda sequence
   if (is.null(lambda)) {
-    stop("lambda values should be provided by the user")
-  } else {  # user provided lambda values
-    user_lambda <- TRUE
-    if (!is.numeric(lambda))
-      stop("lambda must be numeric")
-
-    if (any(!is.finite(lambda)))
-      stop("lambda must be finite")
-
-    if (any(lambda < 0))
-      stop("lambdas should be non-negative")
-
+    if (lambda.min.ratio >= 1 || lambda.min.ratio <= 0) {
+      stop("'lambda.min.ratio' must be in (0, 1).")
+    }
+    nlam <- as.integer(nlambda)
+    lambda_max <- max(abs(crossprod(x, tau - (y < 0)))) / nobs
+    ulam <- exp(seq(log(lambda_max), log(lambda_max * lambda.min.ratio),
+                    length.out = nlam))
+  } else {
+    if (any(lambda < 0)) stop("'lambda' values must be non-negative.")
     ulam <- as.double(sort(lambda, decreasing = TRUE))
-    nlam <- as.integer(length(lambda))
-
-    # remove near-duplicates (relative tol ~ 1e-12)
-    lamu <- lambda[ c(TRUE, diff(lambda) < -1e-12 * lambda[-length(lambda)]) ]
-    if (length(lamu) < length(ulam)) {
-      warning("Removed near-duplicate lambda values (within 1e-12 relative).")
-    }
+    nlam <- length(ulam)
   }
-
-  # for scad, mcp penalties, check if a is present
-  if (funname %in% c("SCAD","MCP")) {
-    if (is.null(a)) stop("'a' must be provided for SCAD/MCP.")
-    if (!is.numeric(a) || length(a) != 1L || !is.finite(a))
-      stop("'a' must be a single finite numeric value.")
-
-    if (funname == "SCAD") {
-      if (a <= 2) stop("SCAD: 'a' must be > 2")
-
-    } else { # MCP case
-      if (a <= 1) stop("MCP: 'a' (gamma) must be > 1.")
-    }
-  }
-
 
   beta <- matrix(0, nrow = nvars, ncol = nlam)
-  fit <- NULL
+  warm_beta <- NULL
 
-  for (k in 1:nlam) {
+  for (k in seq_len(nlam)) {
     cur_lambda <- ulam[k]
-    #cat(log2(cur_lambda), " ")
+    if (verbose) cat(log2(cur_lambda), " ")
 
-    if (funname == "LASSO") {
-      fit <- qcd.lasso.fit(x, y, tau,
-                           cur_lambda,
-                           thresh = thresh,
-                           maxit = maxit,
-                           warm = fit)
-    }
-    if (funname == "SCAD") {
-      fit <- qcd.scad.fit(x, y, tau,
-                          cur_lambda,
-                          a = a,
-                          thresh = thresh,
-                          maxit = maxit,
-                          warm = fit)
-    }
-    if (funname == "MCP") {
-      fit <- qcd.mcp.fit(x, y, tau,
-                         cur_lambda,
-                         a = a,
-                         thresh = thresh,
-                         maxit = maxit,
-                         warm = fit)
-    }
-
+    fit <- switch(
+      funname,
+      LASSO = qcd.lasso.fit(x, y, tau, cur_lambda,
+                            thresh = thresh, maxit = maxit, warm = warm_beta),
+      SCAD  = qcd.scad.fit(x, y, tau, cur_lambda, a = a,
+                           thresh = thresh, maxit = maxit, warm = warm_beta),
+      MCP   = qcd.mcp.fit(x, y, tau, cur_lambda, a = a,
+                          thresh = thresh, maxit = maxit, warm = warm_beta)
+    )
 
     beta[, k] <- fit$beta
-
-    # If nudge = TRUE, we can choose the sd of rnorm() by nudgesd
-    # recommend to set.seed before qcd.path()
-    if (nudge == TRUE) {
-      fit <- beta[, k] + rnorm(nvars, mean = 0, sd = nudgesd)
-    } else fit <- beta[, k]
+    warm_beta <- if (isTRUE(nudge)) {
+      fit$beta + rnorm(nvars, mean = 0, sd = nudgesd)
+    } else {
+      fit$beta
+    }
   }
 
-  # output
-  stepnames <- paste0("s", 0:(length(ulam) - 1))
-  dimnames(beta) <- list(vnames, stepnames)
+  dimnames(beta) <- list(vnames, paste0("s", seq_len(nlam) - 1L))
 
-  out <- list()
-  out$beta <- beta
-  out$df <- colSums(abs(beta) > 0)
-  out$dim <- dim(beta)
-  out$lambda <- ulam
-  out$nobs <- nobs
+  out <- list(
+    beta   = beta,
+    df     = colSums(beta != 0),
+    dim    = dim(beta),
+    lambda = ulam,
+    nobs   = nobs
+  )
   class(out) <- "qcdpath"
-
-  return(out)
+  out
 }
