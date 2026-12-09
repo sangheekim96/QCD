@@ -152,7 +152,7 @@ ggplot(QCD_df, aes(x = lambda, y = rmse)) +
   coord_cartesian(xlim = c(-7, 5), ylim = c(0, 1))
 ```
 
-![Comparison of RMSE paths](figures/rmse_path.png)
+![Comparison of RMSE paths](figures/ex_regpath.png)
 
 In the plot above, vanilla QCD produces a bumpy regularization path. Adding warm starts smooths the path, but the RMSE plateaus at a suboptimal value. Adding a small nudge restores the U-shaped curve and allows QCD to reach a lower RMSE.
 
