@@ -2,53 +2,58 @@
 % Please edit documentation in R/qcd.scad.fit.R
 \name{qcd.scad.fit}
 \alias{qcd.scad.fit}
-\title{Solve SCAD penalized quantile regression by coordinate descent for a single value of lambda}
+\title{Solve SCAD-penalized quantile regression via accurate coordinate descent}
 \usage{
-qcd.scad.fit(x, y, tau, lambda, a, thresh = 1e-06, maxit = 1e+05, warm = NULL)
+qcd.scad.fit(
+  x,
+  y,
+  tau,
+  lambda,
+  a = 3.7,
+  thresh = 1e-06,
+  maxit = 100000L,
+  warm = NULL
+)
 }
 \arguments{
-\item{x}{\code{n x p} design matrix X.}
+\item{x}{An \code{n x p} numeric design matrix.}
 
-\item{y}{\code{n x 1} vector of response variables Y.}
+\item{y}{A numeric response vector of length \code{n}.}
 
-\item{tau}{Quantile value between 0 and 1.}
+\item{tau}{Quantile level in \code{(0, 1)}.}
 
-\item{lambda}{A single lambda value.}
+\item{lambda}{A single non-negative regularization parameter.}
 
-\item{a}{Threshold parameter that adjusts constant penalty part. (a > 2 for SCAD)}
+\item{a}{Concavity parameter for the SCAD penalty (must satisfy \code{a > 2},
+default \code{3.7}).}
 
-\item{thresh}{Threshold of checking whether the coefficients converged.}
+\item{thresh}{Convergence tolerance for coordinate descent (default \code{1e-6}).}
 
-\item{maxit}{Maximum iteration for convergence.}
+\item{maxit}{Maximum number of coordinate descent iterations (default \code{100000}).}
 
-\item{warm}{Whether warm start will be used.
-Do not use this argument when only running \code{qcd.lasso.fit}.
-It is used when constructing regularization path with \code{qcd.path} later.}
+\item{warm}{Optional numeric vector of length \code{p} used to initialize
+\code{beta} (e.g., from a previous \code{lambda} in \code{qcd.path}).
+Defaults to \code{NULL} (zero initialization).}
 }
 \value{
-\item{beta}{A \code{n x 1} matrix of coefficients.}
-
-\item{dim}{Dimension of coefficient vector.}
-
-\item{lambda}{Lambda value used.}
-
+An object of class \code{"qcdscadfit"} containing:
+\item{beta}{Numeric vector of length \code{p} of estimated coefficients.}
 \item{df}{Number of nonzero coefficients.}
+\item{lambda}{The \code{lambda} value used.}
+\item{it}{Number of coordinate descent iterations performed.}
 }
 \description{
-Solve SCAD penalized quantile regression by coordinate descent for a single value of lambda
+Computes the accurate SCAD-penalized quantile regression estimate for a
+single regularization parameter \code{lambda} using pathwise coordinate descent.
 }
 \examples{
-## Create sample data set
+set.seed(1)
 n <- 30; p <- 30
-x <- array(rnorm(n*p), c(n,p))
-for (j in 1:p){x[,j] = x[,j]/(norm(as.matrix(x[,j]), type="f")/sqrt(n))}
-e <- rnorm(n)
-b <- c(1, -1, rep(0, p-2))
-y <- x \%*\% b + e
+x <- matrix(rnorm(n * p), nrow = n, ncol = p)
+x <- sweep(x, 2, sqrt(colMeans(x^2)), "/")
+b <- c(1, -1, rep(0, p - 2))
+y <- as.vector(x \%*\% b + rnorm(n))
 
-## Use QCD algorithm to solve SCAD penalized quantile regression with one lambda
-qr.scad <- qcd.scad.fit(x = x, y = y, tau = 0.5, lambda = 0.1, a = 2.2,
-thresh = 1e-06, maxit = 100)
-
-
+fit <- qcd.scad.fit(x = x, y = y, tau = 0.5, lambda = 0.1, a = 2.2,
+                    thresh = 1e-6, maxit = 100)
 }

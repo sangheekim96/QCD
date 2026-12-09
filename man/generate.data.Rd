@@ -4,32 +4,63 @@
 \alias{generate.data}
 \title{Generate Peng and Wang (2015) simulation data}
 \usage{
-generate.data(n, p, signal = 1, tau = 0.5, autocorrelation = 0.5)
+generate.data(
+  n,
+  p,
+  signal = 1,
+  tau = 0.5,
+  autocorrelation = 0.5,
+  errordist = c("normal", "skewt"),
+  gamma = 4,
+  df = 2
+)
 }
 \arguments{
-\item{n}{number of observations.}
+\item{n}{Number of observations.}
 
-\item{p}{number of variables. (p > 20)}
+\item{p}{Number of predictor variables (must be at least 20).}
 
-\item{signal}{signal of true beta's.}
+\item{signal}{Signal strength of the active true coefficients at indices
+\code{c(6, 12, 15, 20)}. Default is \code{1}.}
 
-\item{tau}{quantile value between 0 and 1.}
+\item{tau}{Quantile level between 0 and 1. Default is \code{0.5}.}
 
-\item{autocorrelation}{autocorrelation value between 0 and 1 in the covariance matrix.}
+\item{autocorrelation}{Autocorrelation parameter between 0 and 1 for the
+AR(1) predictor covariance matrix. Default is \code{0.5}.}
+
+\item{errordist}{Error distribution: \code{"normal"} for standard normal
+errors or \code{"skewt"} for skewed Student's t errors. Default is
+\code{"normal"}.}
+
+\item{gamma}{Skewness parameter for the skewed Student's t distribution
+(used only when \code{errordist = "skewt"}). Default is \code{4}.}
+
+\item{df}{Degrees of freedom for the skewed Student's t distribution
+(used only when \code{errordist = "skewt"}). Default is \code{2}.}
 }
 \value{
-\item{Y}{n x 1 vector.}
-
-\item{X}{n x p matrix.}
-
-\item{true_beta}{p x 1 true beta vector.}
+A list containing:
+\describe{
+\item{Y}{Numeric response vector of length \code{n}.}
+\item{X}{Numeric design matrix of dimension \code{n} x \code{p}.}
+\item{true_beta}{Numeric true coefficient vector of length \code{p} at quantile \code{tau}.}
+}
 }
 \description{
-Generate Peng and Wang (2015) simulation data
+Generates high-dimensional heteroskedastic simulation data following the
+setup of Peng and Wang (2015), with optional normal or skewed Student's t
+error distributions.
 }
 \examples{
 set.seed(1)
-data = generate.data(n = 150, p = 150,
-signal = 1, tau = 0.5, autocorrelation = 0.5)
+# Standard normal errors
+data_norm <- generate.data(n = 150, p = 150, signal = 1,
+                           tau = 0.5, autocorrelation = 0.5,
+                           errordist = "normal")
+
+# Skewed-t errors
+data_skt <- generate.data(n = 150, p = 150, signal = 1,
+                          tau = 0.9, autocorrelation = 0.5,
+                          errordist = "skewt", gamma = 4, df = 2)
 
 }

@@ -2,51 +2,46 @@
 % Please edit documentation in R/qcd.lasso.fit.R
 \name{qcd.lasso.fit}
 \alias{qcd.lasso.fit}
-\title{Solve LASSO penalized quantile regression by coordinate descent for a single value of lambda}
+\title{Solve LASSO-penalized quantile regression via accurate coordinate descent}
 \usage{
-qcd.lasso.fit(x, y, tau, lambda, thresh = 1e-06, maxit = 1e+05, warm = NULL)
+qcd.lasso.fit(x, y, tau, lambda, thresh = 1e-06, maxit = 100000L, warm = NULL)
 }
 \arguments{
-\item{x}{\code{n x p} design matrix X.}
+\item{x}{An \code{n x p} numeric design matrix.}
 
-\item{y}{\code{n x 1} vector of response variables Y.}
+\item{y}{A numeric response vector of length \code{n}.}
 
-\item{tau}{Quantile value between 0 and 1.}
+\item{tau}{Quantile level in \code{(0, 1)}.}
 
-\item{lambda}{A single lambda value.}
+\item{lambda}{A single non-negative regularization parameter.}
 
-\item{thresh}{Threshold of checking whether the coefficients converged.}
+\item{thresh}{Convergence tolerance for coordinate descent (default \code{1e-6}).}
 
-\item{maxit}{Maximum iteration for convergence.}
+\item{maxit}{Maximum number of coordinate descent iterations (default \code{100000}).}
 
-\item{warm}{Whether warm start will be used.
-Do not use this argument when only running \code{qcd.lasso.fit}.
-It is used when constructing regularization path with \code{qcd.path} later.}
+\item{warm}{Optional numeric vector of length \code{p} used to initialize
+\code{beta} (e.g., from a previous \code{lambda} in \code{qcd.path}).
+Defaults to \code{NULL} (zero initialization).}
 }
 \value{
-\item{beta}{A \code{n x 1} matrix of coefficients.}
-
-\item{dim}{Dimension of coefficient vector.}
-
-\item{lambda}{Lambda value used.}
-
+An object of class \code{"qcdlassofit"} containing:
+\item{beta}{Numeric vector of length \code{p} of estimated coefficients.}
 \item{df}{Number of nonzero coefficients.}
+\item{lambda}{The \code{lambda} value used.}
+\item{it}{Number of coordinate descent iterations performed.}
 }
 \description{
-Solve LASSO penalized quantile regression by coordinate descent for a single value of lambda
+Computes the accurate \eqn{\ell_1}-penalized quantile regression estimate for a
+single regularization parameter \code{lambda} using pathwise coordinate descent.
 }
 \examples{
-## Create sample data set
+set.seed(1)
 n <- 30; p <- 30
-x <- array(rnorm(n*p), c(n,p))
-for (j in 1:p){x[,j] = x[,j]/(norm(as.matrix(x[,j]), type="f")/sqrt(n))}
-e <- rnorm(n)
-b <- c(1, -1, rep(0, p-2))
-y <- x \%*\% b + e
+x <- matrix(rnorm(n * p), nrow = n, ncol = p)
+x <- sweep(x, 2, sqrt(colMeans(x^2)), "/")
+b <- c(1, -1, rep(0, p - 2))
+y <- as.vector(x \%*\% b + rnorm(n))
 
-## Use QCD algorithm to solve LASSO penalized quantile regression with one lambda
-qr.lasso <- qcd.lasso.fit(x = x, y = y, tau = 0.5, lambda = 0.1,
-thresh = 1e-06, maxit = 100)
-
-
+fit <- qcd.lasso.fit(x = x, y = y, tau = 0.5, lambda = 0.1,
+                     thresh = 1e-6, maxit = 100)
 }

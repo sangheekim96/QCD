@@ -2,7 +2,7 @@
 % Please edit documentation in R/qcd.path.R
 \name{qcd.path}
 \alias{qcd.path}
-\title{solve penalized quantile regression by pathwise coordinate descent for a grid of lambda's with user chosen penalty}
+\title{Solve penalized quantile regression along a regularization path via QCD}
 \usage{
 qcd.path(
   x,
@@ -11,73 +11,84 @@ qcd.path(
   funname = c("LASSO", "SCAD", "MCP"),
   a = 2.2,
   lambda = NULL,
+  nlambda = 30L,
+  lambda.min.ratio = ifelse(nobs < nvars, 0.01, 1e-04),
   nudge = FALSE,
   nudgesd = 0.01,
   standardize = FALSE,
   thresh = 1e-06,
-  maxit = 1e+05
+  maxit = 100000L,
+  verbose = FALSE
 )
 }
 \arguments{
-\item{x}{\code{n x p} design matrix X.}
+\item{x}{An \code{n x p} numeric design matrix.}
 
-\item{y}{\code{n x 1} vector of response variables Y.}
+\item{y}{A numeric response vector of length \code{n}.}
 
-\item{tau}{Quantile value between 0 and 1.}
+\item{tau}{Quantile level in \code{(0, 1)}.}
 
-\item{funname}{User chosen "LASSO", "SCAD", and "MCP" as the penalty.}
+\item{funname}{Penalty type: one of \code{"LASSO"}, \code{"SCAD"}, or \code{"MCP"}.}
 
-\item{a}{Threshold parameter that adjusts constant penalty part for SCAD and MCP. (a > 2 for SCAD, a > 1 for MCP)}
+\item{a}{Concavity parameter for SCAD (\code{a > 2}) or MCP (\code{a > 1});
+ignored for \code{"LASSO"} (default \code{2.2}).}
 
-\item{lambda}{Vector of lambda gird.}
+\item{lambda}{Optional numeric vector of non-negative regularization parameters.
+Sorted in decreasing order internally. If \code{NULL}, a log-spaced grid of
+length \code{nlambda} is generated automatically.}
 
-\item{nudge}{Whether nudge will be added when changing lambda. (default is nudge = FALSE) Recommended to set.seed() before the function if nudge is used.}
+\item{nlambda}{Number of \code{lambda} values to generate when \code{lambda = NULL}
+(default \code{30}).}
 
-\item{nudgesd}{User chosen standard deviation of the random nudge. (default is 0.01)}
+\item{lambda.min.ratio}{Ratio of smallest to largest \code{lambda} when
+\code{lambda = NULL} (default \code{1e-2} if \code{n < p}, \code{1e-4} otherwise).}
 
-\item{standardize}{Whether X will be scaled.}
+\item{nudge}{Logical; if \code{TRUE}, adds Gaussian perturbation to the warm start
+between consecutive \code{lambda} values (default \code{FALSE}). Call
+\code{set.seed()} beforehand for reproducibility.}
 
-\item{thresh}{Threshold of checking whether the coefficients converged.}
+\item{nudgesd}{Standard deviation of the Gaussian nudge when \code{nudge = TRUE}
+(default \code{0.01}).}
 
-\item{maxit}{Maximum iteration for convergence.}
+\item{standardize}{Logical; if \code{TRUE}, scales columns of \code{x} to have
+unit root-mean-square norm (default \code{FALSE}).}
+
+\item{thresh}{Convergence tolerance for coordinate descent (default \code{1e-6}).}
+
+\item{maxit}{Maximum number of coordinate descent iterations per \code{lambda}
+(default \code{100000}).}
+
+\item{verbose}{Logical; if \code{TRUE}, prints \code{log2(lambda)} at each step
+(default \code{FALSE}).}
 }
 \value{
-\item{beta}{A \code{p x length(lambda)} matrix of coefficients, stored in
-sparse matrix format.}
-
-\item{dim}{Dimension of coefficient matrix.}
-
-\item{lambda}{The actual sequence of lambda values used.}
-
-\item{nobs}{Number of observations.}
-
-\item{df}{The number of nonzero coefficients for each value of lambda.}
+An object of class \code{"qcdpath"} containing:
+\item{beta}{A \code{p x length(lambda)} numeric matrix of estimated coefficients.}
+\item{df}{Integer vector of nonzero coefficient counts for each \code{lambda}.}
+\item{dim}{Dimensions of the coefficient matrix \code{beta}.}
+\item{lambda}{The decreasing sequence of \code{lambda} values used.}
+\item{nobs}{Number of observations \code{n}.}
 }
 \description{
-solve penalized quantile regression by pathwise coordinate descent for a grid of lambda's with user chosen penalty
+Computes the regularization path for \eqn{\ell_1}-, SCAD-, or MCP-penalized
+quantile regression over a decreasing grid of \code{lambda} values using
+pathwise coordinate descent with optional random perturbation (nudge).
 }
 \examples{
-## Create sample data set
+set.seed(1)
 n <- 30; p <- 30
-x <- array(rnorm(n*p), c(n,p))
-for (j in 1:p){x[,j] = x[,j]/(norm(as.matrix(x[,j]), type="f")/sqrt(n))}
-e <- rnorm(n)
-b <- c(1, -1, rep(0, p-2))
-y <- x \%*\% b + e
+x <- matrix(rnorm(n * p), nrow = n, ncol = p)
+x <- sweep(x, 2, sqrt(colMeans(x^2)), "/")
+b <- c(1, -1, rep(0, p - 2))
+y <- as.vector(x \%*\% b + rnorm(n))
 
-## Create lambda grid
-upper <- 2; lower <- -5
-lambda <-  2^seq(upper, lower, by = -0.2)
+lambda <- 2^seq(2, -6, by = -0.2)
 
-## Use QCD algorithm to solve penalized quantile regression with given lambda grid
-qr.lasso.warm = qcd.path(x = x, y = y, tau = 0.5,
-funname = "LASSO", lambda = lambda,
-nudge = FALSE, thresh = 1e-06, maxit = 10000)
+fit_warm <- qcd.path(x = x, y = y, tau = 0.5, funname = "LASSO",
+                     lambda = lambda, nudge = FALSE, thresh = 1e-6, maxit = 10000)
 
 set.seed(1)
-qr.lasso.warm.nudge = qcd.path(x = x, y = y, tau = 0.5,
-funname = "LASSO", lambda = lambda,
-nudge = TRUE, nudgesd = 0.2, thresh = 1e-06, maxit = 10000)
-
-
+fit_nudge <- qcd.path(x = x, y = y, tau = 0.5, funname = "LASSO",
+                      lambda = lambda, nudge = TRUE, nudgesd = 0.01,
+                      thresh = 1e-6, maxit = 10000)
 }
