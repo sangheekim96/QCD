@@ -40,11 +40,15 @@ where $\rho_\tau(u) := u(\tau - \mathbf{I}(u < 0))$ is the check loss function a
 
 ## Installation
 
-You can install `QCD` directly from the source tarball `QCD_1.0.0.tar.gz`:
+You can download the `QCD` package from Github.
 
-```{r, eval = FALSE}
-install.packages("QCD_1.0.0.tar.gz", repos = NULL, type = "source")
+```{r, warning=FALSE, results='hide',message=FALSE}
+
+library(devtools)
+install_github("sangheekim96/QCD")
+
 ```
+
 
 ## Quick Start: QCD
 
