@@ -206,6 +206,12 @@ print(t.qicd)
 print(t.qcd)
 ```
 
+| Method | User (s) | System (s) | Elapsed (s) |
+| :--- | :---: | :---: | :---: |
+| LP (`quantreg`) | 3.940 | 0.016 | 3.982 |
+| QICD (`QICD`) | 0.836 | 0.013 | 0.849 |
+| **QCD (`QCD`)** | **0.210** | **0.001** | **0.211** |
+
 
 ## References
 
